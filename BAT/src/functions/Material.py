@@ -18,6 +18,7 @@ class Material:
     def _csv_line_to_material(self, row):
         try:
             self.name = row[0].lstrip().rstrip()
+            # [M-06] MATERIAL PROPERTIES from db/materials.mat - E, sig_u, sig_y, alpha (CTE)
             # material properties
             self.E = float(row[1])
             self.sig_y = float(row[3])

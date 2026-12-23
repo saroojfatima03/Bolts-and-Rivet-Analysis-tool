@@ -1,4 +1,4 @@
-from src.BoltAnalysisBase import BoltAnalysisBase
+from src.BoltAnalysisBase import BoltAnalysisBase, MOS_NA
 from src.functions.InputFileParser import InputFileParser
 from src.functions.MaterialManager import MaterialManager
 from src.functions.BoltManager import BoltManager
@@ -30,6 +30,7 @@ class Ecss(BoltAnalysisBase):
 
     # @Override: joint stiffness for bolt and clamped parts
     def _calc_joint_stiffness(self):
+        # [F-B01] CLAMPED LENGTH l_K and BOLT COMPLIANCE delta_b (ECSS 7.5.5)
         # calc clamping length of all clamped parts
         for _, c in self.inp_file.clamped_parts.items():
             self.l_K += c[1] # add thickness of all clamped parts to l_K
@@ -44,6 +45,7 @@ class Ecss(BoltAnalysisBase):
             self.l_K/self.used_bolt.A3 + 0.4*self.used_bolt.d/self.used_bolt.A1 +\
             L_eng_sub/self.used_bolt.A3)
         #
+        # [F-B02] CLAMPED-PART COMPLIANCE delta_c - compression cone / sleeve, A_sub (ECSS 7.6.3)
         # compliance of clamped parts
         D_avail = self.inp_file.subst_da
         # compression cone half angle [ch.7.6.3.3]
@@ -88,10 +90,12 @@ class Ecss(BoltAnalysisBase):
         self.delta_c = 0.0
         for _, c in self.inp_file.clamped_parts.items():
             self.delta_c += c[1]/(self.A_sub*self.materials.materials[c[0]].E)
+        # [F-B03] LOAD FACTOR - Phi = delta_c / (delta_b + delta_c), Phi_n = n * Phi
         # calculate force ratio
         self.Phi = self.delta_c/(self.delta_b+self.delta_c)
         self.Phi_n = self.inp_file.loading_plane_factor*self.Phi
 
+    # [F-B04] EMBEDDING PRELOAD LOSS F_Z - ECSS Table 6-3 (Rz), or 5 % of F_M,max
     # @Override: calculate embedding preload loss
     def _calc_embedding(self):
         # if 5%-option NOT used calculate embedding acc. to Table 6-3
@@ -134,6 +138,7 @@ class Ecss(BoltAnalysisBase):
         # NOTE: friction angle valid ONLY for 60deg threads!! (metric + unified threads)
         rho_max = math.atan(mu_thmax/math.cos(30.*math.pi/180.))
         rho_min = math.atan(mu_thmin/math.cos(30.*math.pi/180.))
+        # [F-B05] PRELOAD FROM TORQUE - friction in thread / under head, K, F_M = (T - M_p) / K (ECSS 6.3.14/15)
         # effective diameter of friction moment under bolt head
         # VDI2230 D_Km; ECSS d_uh [5.4.6]
         D_Km = (self.inp_file.through_hole_diameter+self.used_bolt.dh)/2
@@ -160,6 +165,7 @@ class Ecss(BoltAnalysisBase):
             self.F_Z = -0.05*self.F_M[1] # 5% of F_M_max used for F_Z
             self.f_Z = -self.F_Z*(self.delta_b+self.delta_c)*1000 # in micron
             print("5%-embedding used: {0:.1f} N".format(self.F_Z))
+        # [F-B06] SERVICE PRELOAD - F_V = F_M + F_Z + dF_V_th
         # service preload with embedding and thermal loss (ECSS ch. 6.3.2.2)
         # see equ.6.3.14 / 6.3.15
         self.F_V = [ self.F_M[0] + self.F_Z + self.dF_V_th[0],\
@@ -169,6 +175,7 @@ class Ecss(BoltAnalysisBase):
         #
         # Calculate stresses
         #
+        # [F-B07] BOLT STRESS AFTER TIGHTENING - tau, sigma_n, von Mises, utilization
         # max. torsional stress after tightening
         Wp = (self.used_bolt.ds**3)*math.pi/16 #  polar section modulus
         # NOTE: only applicable for metric threads
@@ -189,6 +196,7 @@ class Ecss(BoltAnalysisBase):
         # calculate yield MOS under bolt head / first clamped part after tightening
         self.MOS_pres = self._mos_pres(self.F_M[1])
         #
+        # [F-B08] GAPPING LIMIT - FA_gap = F_V / (1 - Phi_n)
         # analyze gapping limit (force where gapping occurs)
         FA_gap_limit = [self.F_V[0]/(1-self.Phi_n), self.F_V[1]/(1-self.Phi_n)] # [min, max]
         FSA_at_gap_limit = [FA_gap_limit[0]*self.Phi_n, FA_gap_limit[1]*self.Phi_n] # additional bolt force at gapping limit
@@ -204,6 +212,7 @@ class Ecss(BoltAnalysisBase):
         for bi in self.inp_file.bolt_loads:
             ffit = self.inp_file.fos_fit # fitting-factor
             # bi : ['Bolt-ID', FN, FQ1, FQ2] --> bolt forces for each bolt 'bi'
+            # [F-B09] PER LOAD CASE - FA, FQ, FPA = FA*(1-Phi_n), FSA = FA*Phi_n, FKreq = FQ/(q_F*mu_T)
             FA = bi[1]*ffit # axial bolt force
             FQ = math.sqrt((bi[2]*ffit)**2+(bi[3]*ffit)**2) # shear bolt force
             FPA = FA*(1-self.Phi_n) # reduction in clamping force
@@ -217,9 +226,10 @@ class Ecss(BoltAnalysisBase):
             sum_FQ1 += bi[2]*ffit
             sum_FQ2 += bi[3]*ffit
             #
+            # [F-B10] SLIPPAGE MARGIN - (F_V,min - FPA) / (FKreq * FOS_slip) - 1
             # calculate local slippage margin
             if FKreq==0:
-                MOS_loc_slip = math.inf # set to "inf" if no shear load defined
+                MOS_loc_slip = MOS_NA # no shear load: slippage margin not applicable
             else:
                 if self.inp_file.joint_mos_type.casefold() == "min":
                     MOS_loc_slip = (self.F_V[0]-FPA)/(FKreq*self.inp_file.fos_slip)-1
@@ -231,9 +241,10 @@ class Ecss(BoltAnalysisBase):
                     err_str = "Wrong *JOINT_MOS_TYPE defined in input file"
                     logging.error(err_str)
                     raise JointMosTypeError(err_str)
+            # [F-B11] GAPPING MARGIN - F_V,min / (FOS_gap * FPA) - 1
             # local gapping margin (always with minimal service preload)
             if FA <= 0.0:
-                MOS_gap = math.inf # set to "inf" if no or negative axial force
+                MOS_gap = MOS_NA # no or compressive axial force: gapping not applicable
             else:
                 MOS_gap = self.F_V[0]/(self.inp_file.fos_gap*FPA)-1
             # bolt margin
@@ -258,6 +269,7 @@ class Ecss(BoltAnalysisBase):
                 FSA_gap_corr = FSA # NOT gapping
                 gap_check = False
             #
+            # [F-B12] BOLT YIELD / ULTIMATE MARGINS - von Mises with 50 % torsion relaxation
             # yield bolt margin (with 50% tau relaxation; see VDI2230 ch. 5.5.2.1)
             MOS_y = bolt_sig_y/math.sqrt( ((self.F_V[1]+\
                 FSA_gap_corr*self.inp_file.fos_y)/self.used_bolt.As)**2 +\
@@ -276,6 +288,7 @@ class Ecss(BoltAnalysisBase):
             # lc_name : [FA, FQ, FSA, FPA, MOS_loc_slip, MOS_gap, MOS_y, MOS_u, MOS_loc_pres]
             self.bolt_results.update({bi[0] : [FA, FQ, FSA, FPA, MOS_loc_slip, MOS_gap,\
                 MOS_y, MOS_u, MOS_loc_pres, gap_check]})
+        # [F-B13] GLOBAL SLIPPAGE MARGIN - all bolts of the joint together
         # calculate global slippage margin
         # total lateral joint force which can be transmitted via friction
         F_tot_lat = (sum_F_V_mean-sum_FPA)*self.inp_file.cof_clamp*self.inp_file.nmbr_shear_planes
@@ -284,7 +297,7 @@ class Ecss(BoltAnalysisBase):
         if sum_FQ != 0.0:
             self.MOS_glob_slip = F_tot_lat/(sum_FQ*self.inp_file.fos_slip)-1
         else:
-            self.MOS_glob_slip = math.inf
+            self.MOS_glob_slip = MOS_NA
         #
         # finally clean margins in self.bolt_results --> set >1000% to inf & <1000% to -inf
         self._clean_margins()

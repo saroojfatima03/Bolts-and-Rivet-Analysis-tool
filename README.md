@@ -1,3 +1,45 @@
+# Bolts and Rivet Analysis Tool
+
+A fork of [misams/BAT](https://github.com/misams/BAT) (GPL-3.0), extended with rivet analysis, a
+Nastran (BDF / F06 / OP2) import, composite laminate strength and a fastener-count prediction.
+Units throughout: N, mm, MPa, Nm.
+
+## What it does
+
+- **Bolts** - ECSS-E-HB-32-23A joint analysis: preload from torque, joint stiffness, slippage,
+  gapping, yield / ultimate margins. Clamped parts can be imported from a BDF (metal plates).
+- **Rivets** - shear, axial and bending margins per element, loads imported from Nastran.
+- **Composite joints** - laminate strength from the PCOMP plies (classical laminate theory, first-ply
+  failure), bearing margins, and a prediction of how many rivets / bolts a load needs (bearing, net
+  tension, wedge split, shear-out, tension + shear-out, fastener shear).
+
+Every formula and material source in the code carries a searchable tag such as `[F-B05]`; the index
+is at the top of `BAT/RIVET_BOLT_COMB.py`.
+
+## Running
+
+Python 3.13. From this folder:
+
+```bash
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+.venv/Scripts/python.exe -m pip install --no-deps pyNastran==1.4.1     # optional: OP2 import, composite checks
+cd BAT
+../.venv/Scripts/python.exe RIVET_BOLT_COMB.py                         # GUI
+../.venv/Scripts/python.exe RIVET_BOLT_COMB.py --cli -i example_M8_AL7075.inp
+../.venv/Scripts/python.exe tests/tests.py                             # ECSS worked example
+```
+
+The tool must be run with `BAT/` as the working directory (it finds `src/`, `db/` and `config/`
+relative to it).
+
+**Allowables in the material databases and rivet library are indicative placeholders** - validate
+them against certified data before any design use.
+
+The original BAT documentation follows.
+
+---
+
 # BAT - Bolt Analysis Tool
 > High Duty Bolted Joint Analysis
 

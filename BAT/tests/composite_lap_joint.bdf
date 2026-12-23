@@ -1,0 +1,57 @@
+$ Composite doubler lap joint - fixture for src/PyNastranLaminate.py
+$ 4 CBAR rivets (D = 4.0 mm) through two PCOMP laminates.
+$ Units: mm, N, MPa.  No solver results here: the bearing check is fed loads by the caller.
+SOL 101
+CEND
+TITLE = COMPOSITE DOUBLER LAP JOINT
+SUBCASE 1
+  LABEL = SHEAR TRANSFER
+  SPC = 1
+  LOAD = 1
+  FORCE(PRINT,SORT1) = ALL
+BEGIN BULK
+GRID    1               0.0     0.0     0.0
+GRID    2               20.0    0.0     0.0
+GRID    3               40.0    0.0     0.0
+GRID    4               0.0     20.0    0.0
+GRID    5               20.0    20.0    0.0
+GRID    6               40.0    20.0    0.0
+GRID    7               0.0     40.0    0.0
+GRID    8               20.0    40.0    0.0
+GRID    9               40.0    40.0    0.0
+GRID    101             0.0     0.0     2.5
+GRID    102             20.0    0.0     2.5
+GRID    103             40.0    0.0     2.5
+GRID    104             0.0     20.0    2.5
+GRID    105             20.0    20.0    2.5
+GRID    106             40.0    20.0    2.5
+GRID    107             0.0     40.0    2.5
+GRID    108             20.0    40.0    2.5
+GRID    109             40.0    40.0    2.5
+CQUAD4  1       100     1       2       5       4
+CQUAD4  2       100     2       3       6       5
+CQUAD4  3       100     4       5       8       7
+CQUAD4  4       100     5       6       9       8
+CQUAD4  11      200     101     102     105     104
+CQUAD4  12      200     102     103     106     105
+CQUAD4  13      200     104     105     108     107
+CQUAD4  14      200     105     106     109     108
+CBAR    1001    300     1       101     1.0     0.0     0.0
+CBAR    1002    300     3       103     1.0     0.0     0.0
+CBAR    1003    300     7       107     1.0     0.0     0.0
+CBAR    1004    300     9       109     1.0     0.0     0.0
+PCOMP   100                             HILL                    SYM
+        10      0.25    0.0     YES     10      0.25    45.0    YES
+        10      0.25    -45.0   YES     10      0.25    90.0    YES
+PCOMP   200                             HILL                    SYM
+        10      0.25    0.0     YES     10      0.25    90.0    YES
+PBARL   300     20              ROD
+        2.0
+MAT8    10      130000. 9000.   0.3     5000.   4200.   3500.   1.57-9
+                                2100.   1400.   55.     220.    90.
+MAT1    20      71000.          0.33    2.78-9
+SPC1    1       123456  1
+SPC1    1       123456  4
+SPC1    1       123456  7
+FORCE   1       106             1000.0  1.0     0.0     0.0
+ENDDATA

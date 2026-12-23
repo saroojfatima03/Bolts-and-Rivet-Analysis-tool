@@ -114,7 +114,6 @@ class FlangeWindow(QtWidgets.QMainWindow):
         self.forceCompTable.setItemDelegateForColumn(0,NumericDelegate(self.forceCompTable))
         self.forceCompTable.setItemDelegateForColumn(1,NumericDelegate(self.forceCompTable))
         self.forceCompTable.setItemDelegateForColumn(2,NumericDelegate(self.forceCompTable))
-        self.forceCompTable.horizontalHeader().setStyleSheet("QHeaderView { font-size: 8pt; }") # for Windows
         # force location table init
         self.forceLocTable.setColumnCount(3)
         self.forceLocTable.insertRow(0)
@@ -129,7 +128,6 @@ class FlangeWindow(QtWidgets.QMainWindow):
         self.forceLocTable.setItemDelegateForColumn(0,NumericDelegate(self.forceLocTable))
         self.forceLocTable.setItemDelegateForColumn(1,NumericDelegate(self.forceLocTable))
         self.forceLocTable.setItemDelegateForColumn(2,NumericDelegate(self.forceLocTable))
-        self.forceLocTable.horizontalHeader().setStyleSheet("QHeaderView { font-size: 8pt; }") # for Windows
         
     # BUTTON - click "Calculate Bolt Forces"
     def click_calculate(self):
@@ -364,6 +362,7 @@ class PlotWindowCircFlange(QtWidgets.QMainWindow):
         font = QtGui.QFont("Monospace", 9) # set monospace font (platform independent)
         font.setStyleHint(QtGui.QFont.TypeWriter)
         label.setFont(font)
+        label.setProperty("mono", True) # keep the summary columns aligned (monospace)
         label.setText(label_summary_str)
         layout.addWidget(label)
 

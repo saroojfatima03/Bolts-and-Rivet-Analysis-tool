@@ -13,3 +13,13 @@ BAT/doc/BAT_doc/LaTex/aux
 *.bib.bak
 *.bib.sav
 flange_test.py
+# ---- in-house fork: local backups, snapshots and personal project runs (not part of the tool)
+*.bak
+*.orig
+* (COPY).py
+BAT/updated *.py
+*_rivet.json
+BAT/12.inp
+BAT/input_test_2.inp
+BAT/auto_run_M8.inp
+.venv/

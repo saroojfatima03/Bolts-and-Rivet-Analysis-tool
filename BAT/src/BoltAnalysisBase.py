@@ -12,6 +12,62 @@ Bolt analysis BASE-class
 ECSS-E-HB-32-23A & VDI2230 nomenclature-mix is used
 (conversion is listed in comment for each variable)
 """
+
+MOS_FAIL_MARK = "!"  # the MoS shown is below the minimum MoS; set to "" for the bare percentage
+MOS_MIN = 0.0        # minimum acceptable MoS of the design project; 0 = the plain MoS >= 0 rule
+MOS_BIG = 10.0       # above +1000% the exact margin is noise: printed as "> 1000%"
+
+
+class _NotApplicable(float):
+    """A margin that does not exist because its load is absent - slippage with no shear load,
+    gapping with no (or a compressive) axial load.  Valued +inf so filters and minimums ignore it,
+    but printed as 'n/a', never as 'inf': 'inf' read like an enormous margin, which it is not."""
+    __slots__ = ()
+
+
+MOS_NA = _NotApplicable("inf")
+
+def set_mos_min(value):
+    """Set the minimum acceptable MoS used to flag the printed margins (e.g. 0.5 or 1.0 if the
+    design project requires it).  The analysis itself is untouched: only the FAIL flag moves."""
+    global MOS_MIN
+    try:
+        MOS_MIN = max(0.0, float(str(value).strip().replace(",", ".")))
+    except (ValueError, AttributeError, TypeError):
+        pass
+    return MOS_MIN
+
+def mos_min_note():
+    """The pass criterion in force, for the printed report."""
+    if MOS_MIN > 0:
+        return "A margin passes when the value shown is {0:.0%} or more; below that it is marked " \
+            "\"{1}\".\n".format(MOS_MIN, MOS_FAIL_MARK)
+    return "A margin passes when it is at or above 0%; below that it is marked \"{0}\".\n".format(MOS_FAIL_MARK)
+
+# [F-B16] BOLT PASS / FAIL RULE and printing of the margins (signed MoS vs Minimum MS)
+def mos_str(mos, width=12):
+    """Margin of safety as a SIGNED percentage for the printed output, centred in `width` characters.
+
+    MoS = allowable / applied - 1, so a negative margin means the applied load exceeds the
+    allowable.  It used to be printed as its magnitude and judged by |MoS|, which turned a bolt
+    stressed far past yield (MoS = -99.5%) into '100%' and a PASS.  The sign is the verdict, so it
+    is always shown, and a margin fails when MoS < MOS_MIN.
+      n/a      the load this margin needs is absent (no shear for slippage, no tension for gapping)
+      > 1000%  the margin is so large the exact figure is meaningless
+    """
+    if mos is None:
+        return "{0:^{1}}".format("-", width)
+    if isinstance(mos, _NotApplicable):
+        return "{0:^{1}}".format("n/a", width)
+    if math.isnan(mos):
+        return "{0:^{1}}".format("nan", width)
+    if mos > MOS_BIG:
+        return "{0:^{1}}".format("> {0:.0%}".format(MOS_BIG), width)
+    fail = mos < MOS_MIN
+    if mos <= -MOS_BIG:                 # _clean_margins clips anything below -1000% to -10
+        return "{0:^{1}}".format("< -{0:.0%}{1}".format(MOS_BIG, MOS_FAIL_MARK), width)
+    return "{0:^{1}}".format("{0:.0%}".format(mos) + (MOS_FAIL_MARK if fail else ""), width)
+
 class BoltAnalysisBase(ABC):
     def __init__( self, 
                 inp_file : InputFileParser,
@@ -25,10 +81,16 @@ class BoltAnalysisBase(ABC):
         self.bat_version = bat_version
         self.ana_method = "" # analysis method for printed output
         # used bolt and bolt-material for analysis (set by input-file)
+        # [M-05] BOLT and BOLT MATERIAL used - looked up in db/*.bolt and db/materials.mat
         self.used_bolt = bolts.bolts[self.inp_file.bolt]
         self.used_bolt_mat = self.materials.materials[self.inp_file.bolt_material]
         # calculated variables
-        self.M_p = self.inp_file.prevailing_torque # prevailing torque (VDI2230:M_ue)
+        # [F-B05a] PREVAILING TORQUE M_p (zero without a locking mechanism)
+        # prevailing torque (VDI2230:M_ue) - only with a locking mechanism.  The input file keeps the
+        # *PREVAILING_TORQUE line either way, and it used to be subtracted even with
+        # *LOCKING_MECHANISM = no, which drove the preload negative for a typical value.
+        lock = str(self.inp_file.locking_mechanism).strip().casefold() == "yes"
+        self.M_p = tuple(self.inp_file.prevailing_torque) if lock and self.inp_file.prevailing_torque else (0.0, 0.0)
         self.T_scatter = 0.0 # scatter of tightening device (e.g. torque-wench)
         self.l_K = 0.0 # joint / clamped length (ECSS:L_j)
         self.A_sub = 0.0 # substitution area of clamped parts compliance
@@ -231,9 +293,13 @@ class BoltAnalysisBase(ABC):
         output_str += "| {0:<50}|{1:^20.1%}|{2:^20.1%}|\n".format(\
             "Bolt utilization [%]:", self.nue[0], self.nue[1])
         output_str += "|-{0:-^50}+{1:-^20}+{2:-^20}|\n".format("-", "-", "-")
-        output_str += "| {0:<50}|{1:^20}|{2:^20.0%}|\n".format(\
-            "Min. MoS (yield) under bolt head / washer [%]:", "-", self.MOS_pres)
+        output_str += "| {0:<50}|{1:^20}|{2}|\n".format(\
+            "Min. MoS (yield) under bolt head / washer [%]:", "-", mos_str(self.MOS_pres, 20))
         output_str += "{0:=^95}\n".format('=')
+        for w in self.sanity_warnings():
+            output_str += "*** WARNING: %s\n" % w
+        if self.sanity_warnings():
+            output_str += "{0:=^95}\n".format('=')
         # return output_str
         return output_str
 
@@ -274,6 +340,10 @@ class BoltAnalysisBase(ABC):
         output_str += "|{0:>73}|{1:^}".format(\
             "Minimum MoS against Yield under bolt head / first clamp part: ", self._get_MOS_end_string(-2))
         output_str += "{0:=^75}{1:^}".format('=', self._get_MOS_end_string(-1))
+        # sign convention of the printed margins
+        output_str += "Margins of safety are signed: MoS = allowable / applied - 1, so a NEGATIVE margin means " \
+            + "the load exceeds the allowable.\n'n/a' = the load the margin needs is absent (no shear load for " \
+            + "slippage; no tensile axial load for gapping). '> 1000%' = barely loaded.\n" + mos_min_note()
         # return output_str
         return output_str
 
@@ -311,7 +381,7 @@ class BoltAnalysisBase(ABC):
         mos_slip_str.append("{0:^12}|".format("FOS="+str(self.inp_file.fos_slip)))
         mos_slip_str.append("{0:=^13}".format('='))
         for lc_name, lc in self.bolt_results.items():
-            mos_slip_str.append("{0:^12.0%}|".format(lc[4]))
+            mos_slip_str.append(mos_str(lc[4]) + "|")
         # gapping-column
         mos_gap_str = []
         mos_gap_str.append("{0:=^13}".format('='))
@@ -321,7 +391,7 @@ class BoltAnalysisBase(ABC):
         mos_gap_str.append("{0:^12}|".format("FOS="+str(self.inp_file.fos_gap)))
         mos_gap_str.append("{0:=^13}".format('='))
         for lc_name, lc in self.bolt_results.items():
-            mos_gap_str.append("{0:^12.0%}|".format(lc[5]))
+            mos_gap_str.append(mos_str(lc[5]) + "|")
         # yield-column
         mos_yield_str = []
         mos_yield_str.append("{0:=^13}".format('='))
@@ -331,7 +401,7 @@ class BoltAnalysisBase(ABC):
         mos_yield_str.append("{0:^12}|".format("FOS="+str(self.inp_file.fos_y)))
         mos_yield_str.append("{0:=^13}".format('='))
         for lc_name, lc in self.bolt_results.items():
-            mos_yield_str.append("{0:^12.0%}|".format(lc[6]))
+            mos_yield_str.append(mos_str(lc[6]) + "|")
         # ultimate-column
         mos_ult_str = []
         mos_ult_str.append("{0:=^13}\n".format('='))
@@ -341,7 +411,7 @@ class BoltAnalysisBase(ABC):
         mos_ult_str.append("{0:^12}|\n".format("FOS="+str(self.inp_file.fos_u)))
         mos_ult_str.append("{0:=^13}\n".format('='))
         for lc_name, lc in self.bolt_results.items():
-            mos_ult_str.append("{0:^12.0%}|".format(lc[7]))
+            mos_ult_str.append(mos_str(lc[7]) + "|")
             # get mininum margins of safety
             min_mos = [min(min_mos[0], lc[4]), min(min_mos[1], lc[5]), \
                 min(min_mos[2], lc[6]), min(min_mos[3], lc[7]), min(min_mos[4], lc[8])]
@@ -356,10 +426,10 @@ class BoltAnalysisBase(ABC):
         mos_yield_str.append("{0:-^12}+".format('-'))
         mos_ult_str.append("{0:-^12}|\n".format('-'))
         # add minimum margin of safety values
-        mos_slip_str.append("{0:^12.0%}|".format(min_mos[0]))
-        mos_gap_str.append("{0:^12.0%}|".format(min_mos[1]))
-        mos_yield_str.append("{0:^12.0%}|".format(min_mos[2]))
-        mos_ult_str.append("{0:^12.0%}|\n".format(min_mos[3]))
+        mos_slip_str.append(mos_str(min_mos[0]) + "|")
+        mos_gap_str.append(mos_str(min_mos[1]) + "|")
+        mos_yield_str.append(mos_str(min_mos[2]) + "|")
+        mos_ult_str.append(mos_str(min_mos[3]) + "|\n")
         # add spacer
         mos_slip_str.append("{0:-^12}+".format('-'))
         mos_gap_str.append("{0:-^12}+".format('-'))
@@ -368,7 +438,7 @@ class BoltAnalysisBase(ABC):
         # add global slippage margin (in yield column)
         mos_slip_str.append("{0:^12}|".format('-'))
         mos_gap_str.append("{0:^12}|".format('-'))
-        mos_yield_str.append("{0:^12.0%}|".format(self.MOS_glob_slip))
+        mos_yield_str.append(mos_str(self.MOS_glob_slip) + "|")
         mos_ult_str.append("{0:^12}|\n".format('-'))
         # add spacer
         mos_slip_str.append("{0:-^12}+".format('-'))
@@ -378,7 +448,7 @@ class BoltAnalysisBase(ABC):
         # add minimum MOS under bolt head (in yield column)
         mos_slip_str.append("{0:^12}|".format('-'))
         mos_gap_str.append("{0:^12}|".format('-'))
-        mos_yield_str.append("{0:^12.0%}|".format(min_mos[4]))
+        mos_yield_str.append(mos_str(min_mos[4]) + "|")
         mos_ult_str.append("{0:^12}|\n".format('-'))
         # add end-spacer
         mos_slip_str.append("{0:=^13}".format('='))
@@ -448,6 +518,7 @@ class BoltAnalysisBase(ABC):
                 self._get_bolt_result_str()
         return outp_str
 
+    # [F-B14] THERMAL PRELOAD CHANGE dF_V_th - CTE of bolt vs clamped parts
     # calculate thermal effects on preload (preload loss / increase)
     # preload change in bolt: clamped parts - bolts (convention)
     # sign-convention: minus (-) is loss in preload
@@ -525,6 +596,7 @@ class BoltAnalysisBase(ABC):
         self.dF_V_th = [dF_th_min, dF_th_max]
 
     # check yield MoS under bolt head and between washer and first clamped part
+    # [F-B15] PRESSURE UNDER BOLT HEAD / WASHER - MoS = sig_y(clamped part) / (F / A_pres) - 1
     def _mos_pres(self, F_axial, use_temp_mat_props="no"):
         # yield strength of first clamped part (under washer)
         # if VDI thermal method used, use temp. dependent sig_y and sig_u for MOS evaluation
@@ -607,6 +679,32 @@ class BoltAnalysisBase(ABC):
         # return string
         return self._get_output_str()
 
+    # [F-B17] PLAUSIBILITY CHECKS - bolt yields while tightening, Phi outside 0..1, hole smaller than bolt
+    def sanity_warnings(self):
+        """Inputs that make the joint physically impossible, so the margins computed from them mean
+        nothing.  Reported at the top of the results instead of silently producing numbers."""
+        out = []
+        b, inp = self.used_bolt, self.inp_file
+        nue = max(getattr(self, "nue", None) or [0.0])
+        if nue > 1.0:
+            out.append("the bolt is stressed to %.0f%% of its yield strength by TIGHTENING ALONE "
+                       "(preload %.0f N on a %.2f mm bolt, torque %.4g Nm). The tightening torque is far too "
+                       "high for this bolt size / friction - every margin below is meaningless until it is "
+                       "corrected." % (nue * 100, max(self.F_M), b.d, inp.tight_torque))
+        if getattr(self, "F_M", None) and min(self.F_M) <= 0:
+            out.append("preload after tightening is %.0f N (not positive): the prevailing torque is not "
+                       "smaller than the tightening torque." % min(self.F_M))
+        phi = getattr(self, "Phi", None)
+        if phi is not None and not (0.0 < phi < 1.0):
+            out.append("load factor Phi = %.4g lies outside 0..1, i.e. the clamped-part stiffness is "
+                       "negative or infinite. Check D_A / D_avail (%.4g mm): it must be larger than the "
+                       "through hole (%.4g mm) and is normally at least the bolt head diameter (%.4g mm)."
+                       % (phi, inp.subst_da, inp.through_hole_diameter, b.dh))
+        if inp.through_hole_diameter < b.d:
+            out.append("through hole D_hole = %.4g mm is smaller than the bolt diameter d = %.4g mm."
+                       % (inp.through_hole_diameter, b.d))
+        return out
+
     # clean margins in self.bolt_results --> set >1000% to inf & <1000% to -1000%
     def _clean_margins(self):
         #        [0   1   2     3   4             5        6       7     8             9        ]
@@ -614,12 +712,16 @@ class BoltAnalysisBase(ABC):
         for key, value in self.bolt_results.items():
             # MOS_loc_slip, MOS_gap, MOS_y, MOS_u, MOS_loc_pres
             for i in [4, 5, 6, 7, 8]:
+                if isinstance(value[i], _NotApplicable):
+                    continue                    # keep 'n/a' distinct from a huge margin
                 if value[i]*100 > 1000:
                     value[i] = math.inf
                 elif value[i]*100 < -1000:
                     value[i] = -10
             # global slippage margin
-            if self.MOS_glob_slip*100 > 1000:
+            if isinstance(self.MOS_glob_slip, _NotApplicable):
+                pass
+            elif self.MOS_glob_slip*100 > 1000:
                 self.MOS_glob_slip = math.inf
             elif self.MOS_glob_slip*100 < -1000:
                 self.MOS_glob_slip = -10

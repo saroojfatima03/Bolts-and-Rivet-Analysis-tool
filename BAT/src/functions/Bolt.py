@@ -35,6 +35,7 @@ class Bolt:
             self.dh = float(row[6])
             self.lbd = float(row[7])
             # calculated values
+            # [M-07] BOLT GEOMETRY from db/*.bolt - A1 = pi*d^2/4, A3 = pi*d3^2/4, thread slope, d_s = sqrt(4*As/pi)
             self.A1 = math.pow(self.d, 2.0)*math.pi/4.0
             self.Ap = math.pow(self.d2, 2.0)*math.pi/4.0
             self.A3 = math.pow(self.d3, 2.0)*math.pi/4.0

@@ -1,0 +1,24 @@
+# BAT - Rivet + Bolt Analysis Tool (BAT/BAT/RIVET_BOLT_COMB.py)
+# Tested with Python 3.13 on Windows; versions below are the ones the tool was verified with.
+#
+# Install:
+#   py -3.13 -m venv .venv
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+#   .venv\Scripts\python.exe -m pip install --no-deps pyNastran==1.4.1      (optional, see below)
+
+# --- required ---
+PyQt5==5.15.11          # GUI
+matplotlib==3.11.2      # bolted-flange plot window
+numpy==2.5.3
+
+# --- optional ---
+openpyxl==3.1.5         # "Import CSV / XLSX" of rivet loads (.xlsx files)
+
+# --- optional: Nastran .op2 import (the .bdf / .f06 import needs nothing extra) ---
+# pyNastran 1.4.1 declares numpy<2, which has no wheel for Python 3.13, so it must be installed
+# with --no-deps (command above); the tool patches the numpy-2 differences at run time.
+# These are pyNastran's remaining runtime dependencies:
+scipy==1.18.1
+cpylog==1.6.0
+docopt-ng==0.9.0
+colorama==0.4.6

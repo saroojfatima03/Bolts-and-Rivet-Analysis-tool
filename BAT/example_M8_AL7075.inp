@@ -1,0 +1,83 @@
+########################################
+#                                      #
+# BAT Input File                       #
+#                                      #
+# Created: 26-11-2026 11:12:29         #
+# Unit System: mm, N, Nm               #
+#                                      #
+########################################
+
+*PROJECT_NAME = M8 A4-80 TBJ, 2x AL7075
+*METHOD = ECSS # VDI2230 (not implemented)
+
+# Definition of used bolt
+*BOLT_DEFINITION
+    *JOINT_TYPE = TBJ # connection type [TBJ: through-bolt joint, TTJ: tapped thread joint]
+    *JOINT_MOS_TYPE = min # min (STD) or mean: use min or mean preload for slippage MOS calculation
+    *BOLT = H_M8 # or e.g. S_M8x1 for fine thread
+    *BOLT_MATERIAL = A4-80
+    *COF_BOLT = [0.16, 0.16, 0.1, 0.1] # [mu_head_max, mu_thread_max, mu_head_min, mu_thread_min]
+    *TIGHT_TORQUE = 16.70 # tightening torque WITH prevailing torque
+    *TORQUE_TOL_TIGHT_DEVICE = 3% # torque wrench tolerance
+    *LOCKING_MECHANISM = no # "yes" or "no", e.g. yes for Helicoil
+    *PREVAILING_TORQUE = [0.00, 0.00] # [min, max] only used if *LOCKING_MECHANISM = yes
+    *LOADING_PLANE_FACTOR = 0.500
+*BOLT_DEFINITION_END
+
+# Definition of clamped parts
+*CLAMPED_PARTS_DEFINITION
+    *COF_CLAMP = 0.30 # min. coefficient of friction between clamped parts
+    *NMBR_SHEAR_PLANES = 1
+    *USE_SHIM = [A4-80, LN9016_M8] # e.g. [Shim-Material, Shim-Type] out of database or use "no"
+    *THROUGH_HOLE_DIAMETER = 8.40 # D_B, drilled hole diameter in clamped parts
+    *SUBST_DA = 25.00 # substitutional outside diameter of of the basic solid
+    *EMB_RZ = <10 # embedding avg. surface roughness Rz [5%, <10, 10-40, 40-160]mu
+    # define n-clamped parts; use ascending index and start at (1)
+    *CLAMPED_PART(1) = [AL7075, 10.00]
+    *CLAMPED_PART(2) = [AL7075, 8.00]
+*CLAMPED_PARTS_DEFINITION_END
+
+# Definition of factors of safety
+*FOS_DEFINITION
+    *FOS_Y = 1.10 # yield
+    *FOS_U = 1.25 # ultimate
+    *FOS_SLIP = 1.20 # slippage
+    *FOS_GAP = 1.00 # gapping
+    *FOS_FIT = 1.00 # fitting-factor
+*FOS_DEFINITION_END
+
+# Definition of bolt loads
+# load/bolt-ID (max. 12 char.), axial-force, lateral-force-1, lateral-force-2 (optional)
+*BOLT_LOAD_DEFINITION
+Bolt:1, 3000.00, 1000.00, 0.00
+Bolt:2, 2000.00, 800.00, 0.00
+*BOLT_LOAD_DEFINITION_END
+
+# Definition of temperature environment
+# temperature difference defined in K or deg-C
+# reference temperature == assembly temperature
+*TEMP_DEFINITION
+    *DELTA_T = 0.00 # +K/degC means higher temperature at service
+    #
+    # VDI method takes temperature dependency of 
+    # Young's Modulus and strength values into account
+    *TEMP_USE_VDI_METHOD = no
+    # Define bolt, shim and materials at temp. T
+    *TEMP_BOLT_MATERIAL = A4-80
+    *TEMP_USE_SHIM = [A4-80, LN9016_M8] # e.g. [Shim-Material, Shim-Type] out of database or use "no"
+    # define n-clamped parts at temp. T; use ascending index and start at (1)
+    *TEMP_CLAMPED_PART(1) = [AL7075, 10.00]
+    *TEMP_CLAMPED_PART(2) = [AL7075, 8.00]
+*TEMP_DEFINITION_END
+
+# OPTIONAL
+# Circular-Flange environment
+*CIRCULAR_FLANGE
+    *NMBR_BOLTS = 0 # number of circular bolts
+    *PCD = 0.00 # [mm] pitch circle diamter of bolts
+    *NL_LOC = 0.50 # [0 to 1] neutral line location in Z-direction
+    *FQ_DISTRIBUTION = EQUAL # [EQUAL: stiff flange, SINE: soft flange]
+    *FORCE_LOCATION = [0.00, 0.00, 0.00] # [X-long, Y-lat, Z-vert] in [mm], external force location
+    *FORCE_COMPS= [0.00, 0.00, 0.00] # [FX-long, FY-lat, FZ-vert] in [N], external force components
+    *FORCE_REMARK = - # force component remark
+*CIRCULAR_FLANGE_END

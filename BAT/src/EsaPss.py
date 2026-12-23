@@ -1,4 +1,4 @@
-from src.BoltAnalysisBase import BoltAnalysisBase
+from src.BoltAnalysisBase import BoltAnalysisBase, MOS_NA
 from src.functions.InputFileParser import InputFileParser
 from src.functions.MaterialManager import MaterialManager
 from src.functions.BoltManager import BoltManager
@@ -210,7 +210,7 @@ class EsaPss(BoltAnalysisBase):
             #
             # local slippage margin
             if FKreq==0:
-                MOS_loc_slip = math.inf # set to "inf" if no shear load defined
+                MOS_loc_slip = MOS_NA # no shear load: slippage margin not applicable
             else:
                 if self.inp_file.joint_mos_type.casefold() == "min":
                     MOS_loc_slip = (self.F_V[0]-FPA)/(FKreq*self.inp_file.fos_slip)-1
@@ -224,7 +224,7 @@ class EsaPss(BoltAnalysisBase):
                     raise JointMosTypeError(err_str)
             # local gapping margin (always with minimal service preload)
             if FA <= 0.0:
-                MOS_gap = math.inf # set to "inf" if no or negative axial force
+                MOS_gap = MOS_NA # no or compressive axial force: gapping not applicable
             else:
                 MOS_gap = self.F_V[0]/(self.inp_file.fos_gap*FPA)-1
 
@@ -274,7 +274,7 @@ class EsaPss(BoltAnalysisBase):
         if sum_FQ != 0.0:
             self.MOS_glob_slip = F_tot_lat/(sum_FQ*self.inp_file.fos_slip)-1
         else:
-            self.MOS_glob_slip = math.inf
+            self.MOS_glob_slip = MOS_NA
         #
         # finally clean margins in self.bolt_results --> set >1000% to inf & <1000% to -inf
         self._clean_margins()
